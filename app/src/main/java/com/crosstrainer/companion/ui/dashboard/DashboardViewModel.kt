@@ -93,6 +93,8 @@ class DashboardViewModel(
     fun clearTrainingProfile() = trainingProfile.clearAge()
     fun dismissTrainingProfilePrompt() = trainingProfile.markPromptSeen()
     fun saveDailyHealthMetrics(weight: Double?, bloodSugar: Double?) = dailyHealthMetrics.save(weight, bloodSugar)
+    fun editBloodSugar(date: String, value: Double) = dailyHealthMetrics.save(null, value, date)
+    fun editWeight(date: String, value: Double) = dailyHealthMetrics.save(value, null, date)
     fun dismissDailyHealthMetricsPrompt() = dailyHealthMetrics.dismissToday()
     fun scanForCrossTrainers() = ftmsManager.startScan()
     fun stopCrossTrainerScan() = ftmsManager.stopScan()

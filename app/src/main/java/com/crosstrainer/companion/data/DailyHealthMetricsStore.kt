@@ -42,19 +42,20 @@ class DailyHealthMetricsStore(context: Context) {
             }.sortedBy { it.date }
         }
 
-    fun save(weight: Double?, bloodSugar: Double?) {
-        val date = today()
+    fun save(weight: Double?, bloodSugar: Double?, date: String = today()) {
+        require(weight == null || (weight.isFinite() && weight > 0))
+        require(bloodSugar == null || (bloodSugar.isFinite() && bloodSugar > 0 && bloodSugar <= 18))
         val history = JSONArray(preferences.getString(KEY_HISTORY, "[]"))
         val updated = JSONArray()
-        val previous = todayMetrics()
+        val previous = history().firstOrNull { it.date == date }
         for (index in 0 until history.length()) {
             val entry = history.optJSONObject(index) ?: continue
             if (entry.optString("date") != date) updated.put(entry)
         }
         updated.put(JSONObject().apply {
             put("date", date)
-            (weight ?: previous.weight)?.let { put("weight", it) }
-            (bloodSugar ?: previous.bloodSugar)?.let { put("bloodSugar", it) }
+            (weight ?: previous?.weight)?.let { put("weight", it) }
+            (bloodSugar ?: previous?.bloodSugar)?.let { put("bloodSugar", it) }
         })
         preferences.edit()
             .putString(KEY_HISTORY, updated.toString())

@@ -246,6 +246,7 @@ fun DashboardRoute(viewModel: DashboardViewModel = viewModel()) {
             DashboardDestination.BLOOD_SUGAR_TRACKER -> TrackerPlaceholderScreen(
                 destination = selectedDestination,
                 entries = viewModel.dailyHealthMetricsHistory,
+                onEditReading = if (selectedDestination == DashboardDestination.WEIGHT_TRACKER) viewModel::editWeight else viewModel::editBloodSugar,
                 onOpenNavigation = { scope.launch { drawerState.open() } },
             )
         }
@@ -662,12 +663,15 @@ private fun DashboardHeader(onOpenNavigation: () -> Unit) {
 private fun TrackerPlaceholderScreen(
     destination: DashboardDestination,
     entries: List<DailyHealthMetricsEntry>,
+    onEditReading: (String, Double) -> Unit,
     onOpenNavigation: () -> Unit,
 ) {
     val isWeight = destination == DashboardDestination.WEIGHT_TRACKER
+    var edits by remember(destination) { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    var editing by remember(destination) { mutableStateOf<TrackerChartPoint?>(null) }
     val points = entries.mapNotNull { entry ->
         (if (isWeight) entry.weight else entry.bloodSugar)?.let { value ->
-            TrackerChartPoint(value, entry.date)
+            TrackerChartPoint(edits[entry.date] ?: value, entry.date)
         }
     }.takeLast(90)
     val latest = points.lastOrNull()?.value
@@ -696,8 +700,28 @@ private fun TrackerPlaceholderScreen(
             selectedPoint?.let { point ->
                 Spacer(Modifier.height(8.dp))
                 TrackerSelectionDetails(point, unit)
+                TextButton(onClick = { editing = point }) { Text("Edit reading") }
             }
         }
+    }
+    editing?.let { point ->
+        var input by remember(point) { mutableStateOf(point.value.toString()) }
+        val value = input.toDoubleOrNull()
+        val valid = value != null && value.isFinite() && value > 0 && (isWeight || value <= 18)
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Edit ${if (isWeight) "weight" else "blood sugar"} · ${point.dateLabel}") },
+            text = { OutlinedTextField(value = input, onValueChange = { input = it },
+                label = { Text(if (isWeight) "Weight (lb)" else "Blood sugar (mmol/L)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = !valid, supportingText = { Text(if (isWeight) "Enter a weight greater than 0." else "Enter a value greater than 0 and at most 18.") }) },
+            confirmButton = { TextButton(enabled = valid, onClick = {
+                onEditReading(point.dateLabel, value!!)
+                edits = edits + (point.dateLabel to value)
+                editing = null
+            }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -1263,7 +1287,9 @@ private fun DailyHealthMetricsDialog(
             Button(onClick = {
                 val parsedWeight = weight.toDoubleOrNull()
                 val parsedBloodSugar = bloodSugar.toDoubleOrNull()
-                if (weight.isNotBlank() && (parsedWeight == null || parsedWeight <= 0) ||
+                if (bloodSugar.isNotBlank() && (parsedBloodSugar == null || !parsedBloodSugar.isFinite() || parsedBloodSugar <= 0 || parsedBloodSugar > 18)) {
+                    error = "Blood sugar must be greater than 0 and at most 18 mmol/L."
+                } else if (weight.isNotBlank() && (parsedWeight == null || !parsedWeight.isFinite() || parsedWeight <= 0) ||
                     bloodSugar.isNotBlank() && (parsedBloodSugar == null || parsedBloodSugar <= 0)
                 ) {
                     error = "Enter positive values, or leave a measurement blank for now."
